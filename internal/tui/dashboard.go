@@ -8,22 +8,22 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
 type dashboardModel struct {
-	store        *store.Store
-	cfg          config.Config
-	client       *ollama.Client
-	now          time.Time
-	msg          string
-	due          []store.Card
-	recent       []store.Card
-	wantsReview  bool
+	store       *store.Store
+	cfg         config.Config
+	client      *llm.Client
+	now         time.Time
+	msg         string
+	due         []store.Card
+	recent      []store.Card
+	wantsReview bool
 }
 
-func RunDashboard(s *store.Store, cfg config.Config, client *ollama.Client, now time.Time) error {
+func RunDashboard(s *store.Store, cfg config.Config, client *llm.Client, now time.Time) error {
 	m := dashboardModel{
 		store:  s,
 		cfg:    cfg,
@@ -69,8 +69,8 @@ func (m dashboardModel) View() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("vocab"))
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("Ollama: %s  •  model: %s\n",
-		dimStyle.Render(m.cfg.OllamaHost), dimStyle.Render(m.cfg.Model)))
+	b.WriteString(fmt.Sprintf("%s: %s  •  model: %s\n",
+		m.cfg.ProviderLabel(), dimStyle.Render(m.cfg.Host), dimStyle.Render(m.cfg.Model)))
 	b.WriteString(fmt.Sprintf("\nDue today: %s    Total cards: %s\n",
 		okStyle.Render(fmt.Sprintf("%d", len(m.due))),
 		dimStyle.Render(fmt.Sprintf("%d", m.store.CountCards()))))

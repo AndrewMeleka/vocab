@@ -1,4 +1,6 @@
-package ollama
+// Package llm is the dictionary/tutor client. Prompts and parsing are shared;
+// the wire format of each server lives behind the backend interface.
+package llm
 
 import (
 	"bytes"
@@ -14,42 +16,72 @@ import (
 	"github.com/andrewnageh/vocab/internal/config"
 )
 
-type Client struct {
-	host  string
-	model string
-	http  *http.Client
-}
+// RequestTimeout bounds one model request. It is generous because llama-swap
+// loads models on demand, so the first request can be slow. Callers should
+// budget one RequestTimeout per sequential request in their contexts.
+const RequestTimeout = 180 * time.Second
 
-func New(cfg config.Config) *Client {
-	return &Client{
-		host:  strings.TrimRight(cfg.OllamaHost, "/"),
-		model: cfg.Model,
-		http:  &http.Client{Timeout: 60 * time.Second},
-	}
-}
-
-func (c *Client) Host() string  { return c.host }
-func (c *Client) Model() string { return c.model }
+// Sampling settings shared by every backend.
+const (
+	temperature   = 0.3
+	topP          = 0.9
+	topK          = 40
+	repeatPenalty = 1.4
+	repeatLastN   = 256
+)
 
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
-type chatReq struct {
-	Model    string         `json:"model"`
-	Messages []chatMessage  `json:"messages"`
-	Stream   bool           `json:"stream"`
-	Format   string         `json:"format,omitempty"`
-	Think    bool           `json:"think"`
-	Opts     map[string]any `json:"options,omitempty"`
+// chatRequest is the provider-neutral form of a single-turn request.
+type chatRequest struct {
+	model      string
+	prompt     string
+	jsonFormat bool
+	numPredict int
 }
 
-type chatResp struct {
-	Message    chatMessage `json:"message"`
-	Error      string      `json:"error,omitempty"`
-	DoneReason string      `json:"done_reason,omitempty"`
+// backend translates between chatRequest and one server's HTTP API.
+type backend interface {
+	// name identifies the server in error messages.
+	name() string
+	// url is the chat endpoint.
+	url() string
+	// body returns the value to send as the JSON request body.
+	body(r chatRequest) any
+	// parse extracts the reply text from a response. stopInfo describes why
+	// generation ended and may be empty.
+	parse(resp *http.Response, data []byte) (content, stopInfo string, err error)
+	// modelHint tells the user how to check that the model is available.
+	modelHint() string
 }
+
+type Client struct {
+	host    string
+	model   string
+	http    *http.Client
+	backend backend
+}
+
+func New(cfg config.Config) *Client {
+	c := &Client{
+		host:  strings.TrimRight(cfg.Host, "/"),
+		model: cfg.Model,
+		http:  &http.Client{Timeout: RequestTimeout},
+	}
+	if cfg.Provider == config.ProviderLlama {
+		c.host = strings.TrimRight(strings.TrimSuffix(c.host, "/v1"), "/")
+		c.backend = llamaBackend{host: c.host}
+	} else {
+		c.backend = ollamaBackend{host: c.host}
+	}
+	return c
+}
+
+func (c *Client) Host() string  { return c.host }
+func (c *Client) Model() string { return c.model }
 
 func (c *Client) generate(ctx context.Context, prompt string, jsonFormat bool) (string, error) {
 	return c.generateN(ctx, prompt, jsonFormat, 1024)
@@ -59,56 +91,41 @@ func (c *Client) generate(ctx context.Context, prompt string, jsonFormat bool) (
 // (e.g. dozens of topic words in one response) need more than the 1024 default,
 // otherwise the JSON is truncated mid-array and only a partial list survives.
 func (c *Client) generateN(ctx context.Context, prompt string, jsonFormat bool, numPredict int) (string, error) {
-	body := chatReq{
-		Model:    c.model,
-		Messages: []chatMessage{{Role: "user", Content: prompt}},
-		Stream:   false,
-		Think:    false, // disable Qwen3-style thinking; required for JSON-format compat
-		Opts: map[string]any{
-			"num_predict":    numPredict,
-			"temperature":    0.3,
-			"top_p":          0.9,
-			"top_k":          40,
-			"repeat_penalty": 1.4,
-			"repeat_last_n":  256,
-		},
-	}
-	if jsonFormat {
-		body.Format = "json"
-	}
-	buf, err := json.Marshal(body)
+	buf, err := json.Marshal(c.backend.body(chatRequest{
+		model:      c.model,
+		prompt:     prompt,
+		jsonFormat: jsonFormat,
+		numPredict: numPredict,
+	}))
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.host+"/api/chat", bytes.NewReader(buf))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.backend.url(), bytes.NewReader(buf))
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("ollama unreachable at %s: %w", c.host, err)
+		return "", fmt.Errorf("%s unreachable at %s: %w", c.backend.name(), c.host, err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("ollama %s: %s", resp.Status, string(data))
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("read %s response: %w", c.backend.name(), err)
 	}
-	var out chatResp
-	if err := json.Unmarshal(data, &out); err != nil {
-		return "", fmt.Errorf("decode ollama response: %w", err)
+	content, stopInfo, err := c.backend.parse(resp, data)
+	if err != nil {
+		return "", err
 	}
-	if out.Error != "" {
-		return "", fmt.Errorf("ollama: %s", out.Error)
-	}
-	content := strings.TrimSpace(out.Message.Content)
+	content = strings.TrimSpace(content)
 	if content == "" {
 		hint := ""
-		if out.DoneReason != "" {
-			hint = fmt.Sprintf(" (done_reason: %s)", out.DoneReason)
+		if stopInfo != "" {
+			hint = fmt.Sprintf(" (%s)", stopInfo)
 		}
-		return "", fmt.Errorf("model %q on %s returned empty response%s — verify the model is installed (`ollama list` on the host) and supports JSON output",
-			c.model, c.host, hint)
+		return "", fmt.Errorf("model %q on %s returned empty response%s — verify the model is installed (%s) and supports JSON output",
+			c.model, c.host, hint, c.backend.modelHint())
 	}
 	return content, nil
 }

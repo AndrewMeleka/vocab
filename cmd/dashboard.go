@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 	"github.com/andrewnageh/vocab/internal/tui"
 )
@@ -18,6 +18,6 @@ func runDashboard() error {
 	if err != nil {
 		return err
 	}
-	client := ollama.New(cfg)
+	client := llm.New(cfg)
 	return tui.RunDashboard(s, cfg, client, time.Now())
 }

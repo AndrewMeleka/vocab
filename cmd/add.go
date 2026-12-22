@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
@@ -43,8 +43,8 @@ var addCmd = &cobra.Command{
 			return nil
 		}
 
-		client := ollama.New(cfg)
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		client := llm.New(cfg)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*llm.RequestTimeout)
 		defer cancel()
 
 		fmt.Printf("Word not in local dictionary — validating via %s…\n", cfg.Model)

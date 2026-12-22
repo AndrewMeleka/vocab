@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
@@ -63,8 +63,8 @@ func searchWord(parentCtx context.Context, cfg config.Config, s *store.Store, wo
 			return err
 		}
 		if len(examples) == 0 {
-			client := ollama.New(cfg)
-			ctx, cancel := context.WithTimeout(parentCtx, 90*time.Second)
+			client := llm.New(cfg)
+			ctx, cancel := context.WithTimeout(parentCtx, llm.RequestTimeout)
 			defer cancel()
 			fmt.Printf("No stored examples — generating via %s…\n", cfg.Model)
 			ex, err := client.MoreExamples(ctx, w.Name, w.Definition, nil)
@@ -102,8 +102,8 @@ func searchWord(parentCtx context.Context, cfg config.Config, s *store.Store, wo
 	}
 
 	// Not in the dictionary at all — AI gate, then add to both tables.
-	client := ollama.New(cfg)
-	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Second)
+	client := llm.New(cfg)
+	ctx, cancel := context.WithTimeout(parentCtx, 2*llm.RequestTimeout)
 	defer cancel()
 
 	fmt.Printf("Not in local dictionary — validating via %s…\n", cfg.Model)

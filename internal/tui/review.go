@@ -10,14 +10,14 @@ import (
 
 	"github.com/andrewnageh/vocab/internal/config"
 	"github.com/andrewnageh/vocab/internal/leitner"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
 type reviewModel struct {
 	store    *store.Store
 	cfg      config.Config
-	client   *ollama.Client
+	client   *llm.Client
 	queue    []store.Card
 	idx      int
 	revealed bool
@@ -27,24 +27,24 @@ type reviewModel struct {
 	done     int
 }
 
-func RunReview(s *store.Store, cfg config.Config, client *ollama.Client, due []store.Card) error {
+func RunReview(s *store.Store, cfg config.Config, client *llm.Client, due []store.Card) error {
 	m := reviewModel{store: s, cfg: cfg, client: client, queue: due}
 	_, err := tea.NewProgram(m).Run()
 	return err
 }
 
 type examplesMsg struct {
-	word string
-	ex   []string
-	err  error
+	wordID int64
+	ex     []string
+	err    error
 }
 
-func fetchExamples(client *ollama.Client, c store.Card) tea.Cmd {
+func fetchExamples(client *llm.Client, c store.Card) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), llm.RequestTimeout)
 		defer cancel()
 		ex, err := client.MoreExamples(ctx, c.Word, c.Definition, c.Examples)
-		return examplesMsg{word: c.Word, ex: ex, err: err}
+		return examplesMsg{wordID: c.WordID, ex: ex, err: err}
 	}
 }
 
@@ -94,9 +94,14 @@ func (m reviewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.flash = errStyle.Render(fmt.Sprintf("examples: %v", msg.err))
 			return m, nil
 		}
-		card := &m.queue[m.idx]
-		card.Examples = append(card.Examples, msg.ex...)
-		if err := m.store.AddExamples(card.WordID, msg.ex); err != nil {
+		// The user may have moved on (or finished) while the request was running,
+		// so match the card by word rather than using the current index.
+		for i := range m.queue {
+			if m.queue[i].WordID == msg.wordID {
+				m.queue[i].Examples = append(m.queue[i].Examples, msg.ex...)
+			}
+		}
+		if err := m.store.AddExamples(msg.wordID, msg.ex); err != nil {
 			m.flash = errStyle.Render(fmt.Sprintf("save examples: %v", err))
 		}
 	}

@@ -48,4 +48,3 @@ func init() {
 	listCmd.Flags().IntVar(&listBox, "box", -1, "filter by Leitner box (0..4)")
 	rootCmd.AddCommand(listCmd)
 }
-

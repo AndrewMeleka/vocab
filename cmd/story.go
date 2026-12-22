@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 	"github.com/andrewnageh/vocab/internal/tts"
 )
@@ -48,8 +48,8 @@ var storyCmd = &cobra.Command{
 		if len(words) == 0 {
 			return fmt.Errorf("no words to weave into a story — add some first")
 		}
-		client := ollama.New(cfg)
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		client := llm.New(cfg)
+		ctx, cancel := context.WithTimeout(context.Background(), llm.RequestTimeout)
 		defer cancel()
 		fmt.Printf("Weaving: %v\n\n", words)
 		story, err := client.MicroStory(ctx, words)

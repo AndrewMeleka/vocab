@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 	"github.com/andrewnageh/vocab/internal/tui"
 )
@@ -29,7 +29,7 @@ var reviewCmd = &cobra.Command{
 			fmt.Println("Nothing due — come back later.")
 			return nil
 		}
-		client := ollama.New(cfg)
+		client := llm.New(cfg)
 		return tui.RunReview(s, cfg, client, due)
 	},
 }

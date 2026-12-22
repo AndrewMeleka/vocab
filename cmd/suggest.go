@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
@@ -35,7 +35,7 @@ var suggestCmd = &cobra.Command{
 			return err
 		}
 		defer s.Close()
-		client := ollama.New(cfg)
+		client := llm.New(cfg)
 
 		return printSuggestions(cmd.Context(), s, client, cfg)
 	},
@@ -49,7 +49,7 @@ type suggestion struct {
 	wordID int64
 }
 
-func printSuggestions(ctx context.Context, s *store.Store, client *ollama.Client, cfg config.Config) error {
+func printSuggestions(ctx context.Context, s *store.Store, client *llm.Client, cfg config.Config) error {
 	var (
 		suggestions []suggestion
 		heading     string
@@ -172,8 +172,8 @@ func printSuggestions(ctx context.Context, s *store.Store, client *ollama.Client
 
 // suggestTopicRound runs a single SuggestTopic call under its own timeout so the
 // top-up loop can issue multiple rounds without leaking contexts.
-func suggestTopicRound(parentCtx context.Context, client *ollama.Client, topic string, n int, exclude []string, broaden bool) ([]ollama.Suggestion, error) {
-	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Second)
+func suggestTopicRound(parentCtx context.Context, client *llm.Client, topic string, n int, exclude []string, broaden bool) ([]llm.Suggestion, error) {
+	ctx, cancel := context.WithTimeout(parentCtx, llm.RequestTimeout)
 	defer cancel()
 	return client.SuggestTopic(ctx, topic, n, exclude, broaden)
 }
@@ -189,13 +189,13 @@ func excludedKeys(set map[string]bool) []string {
 
 // ensureWord returns the dictionary id for word, AI-defining and inserting it
 // (with examples) when it is not already in the local dictionary.
-func ensureWord(parentCtx context.Context, client *ollama.Client, cfg config.Config, s *store.Store, word string) (int64, error) {
+func ensureWord(parentCtx context.Context, client *llm.Client, cfg config.Config, s *store.Store, word string) (int64, error) {
 	if w, err := s.FindWord(word); err != nil {
 		return 0, err
 	} else if w != nil {
 		return w.ID, nil
 	}
-	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, llm.RequestTimeout)
 	defer cancel()
 	def, err := client.Define(ctx, word)
 	if err != nil {

@@ -3,18 +3,17 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/andrewnageh/vocab/internal/config"
-	"github.com/andrewnageh/vocab/internal/ollama"
+	"github.com/andrewnageh/vocab/internal/llm"
 	"github.com/andrewnageh/vocab/internal/store"
 )
 
 var configCmd = &cobra.Command{
 	Use:   "config",
-	Short: "Show config + DB stats + verify Ollama connection",
+	Short: "Show config + DB stats + verify the LLM connection",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.Load()
 		if err != nil {
@@ -24,7 +23,8 @@ var configCmd = &cobra.Command{
 		dbPath, _ := config.DBPath()
 		fmt.Printf("Config file:   %s\n", path)
 		fmt.Printf("Database file: %s\n", dbPath)
-		fmt.Printf("Ollama host:   %s\n", cfg.OllamaHost)
+		fmt.Printf("Provider:      %s\n", cfg.ProviderLabel())
+		fmt.Printf("Host:          %s\n", cfg.Host)
 		fmt.Printf("Model:         %s\n", cfg.Model)
 		fmt.Printf("Suggest count: %d\n", cfg.SuggestWordCount)
 		fmt.Printf("Story count:   %d\n", cfg.StoryWordCount)
@@ -38,10 +38,10 @@ var configCmd = &cobra.Command{
 		fmt.Printf("Dictionary:    %d words\n", s.CountWords())
 		fmt.Printf("Your collection:     %d cards\n", s.CountCards())
 
-		fmt.Print("\nPinging Ollama… ")
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		fmt.Printf("\nPinging %s… ", cfg.ProviderLabel())
+		ctx, cancel := context.WithTimeout(context.Background(), llm.RequestTimeout)
 		defer cancel()
-		if err := ollama.New(cfg).Ping(ctx); err != nil {
+		if err := llm.New(cfg).Ping(ctx); err != nil {
 			fmt.Println("FAIL")
 			return err
 		}
