@@ -17,7 +17,7 @@ Everything runs **locally**: your collection lives in a SQLite database and the 
 - 📝 **Review mode** — flip cards, mark them *knew* / *forgot*, pull more examples on demand, or test your spelling.
 - 💡 **Word suggestions, anytime** — fresh words sampled from the dictionary (or AI by topic).
 - 📖 **Micro-stories** — the model weaves your due/recent words into a short story to reinforce them in context.
-- 🔍 **Multi-word search** — look up several words in one command: `vocab search hello world`.
+- ➕ **Look up and add in one step** — see the definition and examples while adding one or more words: `vocab add hello world`.
 - 🎚️ **Configurable** — provider, model, host, suggestion/story word counts, and box intervals all live in a simple TOML file.
 
 ---
@@ -87,11 +87,11 @@ The binary is now at `./bin/vocab`. (Move it onto your `PATH` to run it as just 
 ## ⚡ Quick start
 
 ```sh
-# Add words to your collection (offline lookup, AI fallback)
+# Look up a word and add it to your collection (offline lookup, AI fallback)
 vocab add serendipity
 
-# Look up one or more words
-vocab search hello world ephemeral
+# Add several at once; quote a phrase to keep it together
+vocab add hello ephemeral "give up"
 
 # Get word suggestions (anytime) and add them to your collection
 vocab suggest --add
@@ -110,8 +110,7 @@ vocab
 | Command | What it does |
 | --- | --- |
 | `vocab` | Open the interactive dashboard (default when run with no args). |
-| `vocab add <word>` | Add a word to your collection — local dictionary first, AI fallback if unknown. |
-| `vocab search <word> [word...]` | Look up one or more words; AI-adds them to the dictionary + collection if missing. |
+| `vocab add <word> [word...]` | Show the definition and examples of one or more words and add them to your collection — local dictionary first, AI fallback if unknown. |
 | `vocab review` | Review all cards due today in the interactive review UI. |
 | `vocab suggest` | Suggest new words to learn — run it anytime (local dictionary, or AI by topic). |
 | `vocab story` | Generate a micro-story using your recent / due words. |

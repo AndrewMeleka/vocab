@@ -62,7 +62,7 @@ func printSuggestions(ctx context.Context, s *store.Store, client *llm.Client, c
 		// suggest a word the user already studies. On error, fall back to empty.
 		excluded := map[string]bool{}
 		if known, err := s.CollectionWords(); err != nil {
-			fmt.Printf("  %s\n", searchWarnStyle.Render(fmt.Sprintf("could not read collection: %v", err)))
+			fmt.Printf("  %s\n", warnStyle.Render(fmt.Sprintf("could not read collection: %v", err)))
 		} else {
 			for _, w := range known {
 				excluded[w] = true
@@ -117,7 +117,7 @@ func printSuggestions(ctx context.Context, s *store.Store, client *llm.Client, c
 			}
 		}
 		if len(suggestions) < target {
-			fmt.Printf("  %s\n", searchWarnStyle.Render(fmt.Sprintf(
+			fmt.Printf("  %s\n", warnStyle.Render(fmt.Sprintf(
 				"got %d of %d — %q seems exhausted of distinct new words.",
 				len(suggestions), target, suggestTopic)))
 		}
@@ -134,17 +134,17 @@ func printSuggestions(ctx context.Context, s *store.Store, client *llm.Client, c
 	}
 
 	if len(suggestions) == 0 {
-		fmt.Println(searchWarnStyle.Render("No new words to suggest — the dictionary is empty or you've added everything!"))
+		fmt.Println(warnStyle.Render("No new words to suggest — the dictionary is empty or you've added everything!"))
 		return nil
 	}
 
-	fmt.Println(searchHeadingStyle.Render(heading))
+	fmt.Println(headingStyle.Render(heading))
 	for i, sg := range suggestions {
-		fmt.Printf("  %d. %s — %s\n", i+1, searchWordStyle.Render(sg.word), truncate(sg.desc, 70))
+		fmt.Printf("  %d. %s — %s\n", i+1, wordStyle.Render(sg.word), truncate(sg.desc, 70))
 	}
 
 	if !suggestAdd {
-		fmt.Println("\n" + searchWarnStyle.Render("Run with --add to add all suggestions to your collection."))
+		fmt.Println("\n" + warnStyle.Render("Run with --add to add all suggestions to your collection."))
 		return nil
 	}
 
@@ -154,19 +154,19 @@ func printSuggestions(ctx context.Context, s *store.Store, client *llm.Client, c
 		if wordID == 0 {
 			id, err := ensureWord(ctx, client, cfg, s, sg.word)
 			if err != nil {
-				fmt.Printf("  %s\n", searchWarnStyle.Render(fmt.Sprintf("skip %s: %v", sg.word, err)))
+				fmt.Printf("  %s\n", warnStyle.Render(fmt.Sprintf("skip %s: %v", sg.word, err)))
 				continue
 			}
 			wordID = id
 		}
 		// suggestTopic is "" for local-dictionary suggestions, which stores NULL.
 		if _, err := s.CreateTopicCard(wordID, time.Now(), suggestTopic); err != nil {
-			fmt.Printf("  %s\n", searchWarnStyle.Render(fmt.Sprintf("skip %s: %v", sg.word, err)))
+			fmt.Printf("  %s\n", warnStyle.Render(fmt.Sprintf("skip %s: %v", sg.word, err)))
 			continue
 		}
 		added++
 	}
-	fmt.Printf("\n%s\n", searchHeadingStyle.Render(fmt.Sprintf("Added %d new cards.", added)))
+	fmt.Printf("\n%s\n", headingStyle.Render(fmt.Sprintf("Added %d new cards.", added)))
 	return nil
 }
 
